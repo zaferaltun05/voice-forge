@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <rect x="8" y="8" width="240" height="240" rx="48" fill="#0E1113" stroke="#243038" stroke-width="6"/>
+  <!-- Acoustic waveform bars -->
+  <rect x="44" y="108" width="16" height="40" rx="8" fill="#334155"/>
+  <rect x="72" y="82" width="16" height="92" rx="8" fill="#10B981"/>
+  <rect x="100" y="54" width="16" height="148" rx="8" fill="#34D399"/>
+  <rect x="128" y="72" width="16" height="112" rx="8" fill="#10B981"/>
+  <rect x="156" y="44" width="16" height="168" rx="8" fill="#F59E0B"/>
+  <rect x="184" y="88" width="16" height="80" rx="8" fill="#10B981"/>
+  <rect x="212" y="112" width="12" height="32" rx="6" fill="#334155"/>
+  <!-- Center zero-crossing reference -->
+  <line x1="32" y1="128" x2="224" y2="128" stroke="#F8FAFC" stroke-opacity="0.18" stroke-width="2"/>
+</svg>

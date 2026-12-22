@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VoiceForge — Local Audio DSP & Voiceover Studio</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <img src="/logo.svg" alt="VoiceForge logo" />
+          <div>
+            <div class="brand-title" data-i18n="app.name">VoiceForge</div>
+            <div class="brand-sub" data-i18n="app.tagline">Local Audio DSP & Voiceover Studio</div>
+          </div>
+        </div>
+        <nav class="nav-tabs" aria-label="Main navigation">
+          <button type="button" class="nav-tab active" data-tab="editor" data-i18n="nav.editor">Waveform & DSP</button>
+          <button type="button" class="nav-tab" data-tab="tts" data-i18n="nav.tts">Local TTS Studio</button>
+          <button type="button" class="nav-tab" data-tab="batch" data-i18n="nav.batch">Batch Converter</button>
+        </nav>
+        <div class="topbar-right">
+          <span class="pill mono" data-i18n="status.offline">100% Offline · 127.0.0.1</span>
+          <button type="button" id="btn-lang" class="btn btn-sm">TR</button>
+          <button type="button" id="btn-theme" class="btn btn-sm" data-i18n="theme.light">Light</button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <!-- EDITOR TAB -->
+        <section id="view-editor" class="studio-grid">
+          <aside class="panel">
+            <h2 class="panel-title" data-i18n="editor.source">Audio Input & Recording</h2>
+            <div class="stack" style="margin-top: 12px">
+              <button type="button" id="btn-load-wav" class="btn btn-primary" data-i18n="editor.uploadWav">Load WAV File</button>
+              <input type="file" id="input-wav" accept=".wav,audio/wav" hidden />
+              <button type="button" id="btn-rec" class="btn" data-i18n="editor.record">Record Microphone</button>
+              <button type="button" id="btn-demo" class="btn btn-sm" data-i18n="editor.loadDemo">Load Noisy Demo Signal</button>
+            </div>
+            <hr class="divider" />
+            <div class="stat-grid">
+              <div class="stat-card"><span data-i18n="stats.duration">Duration</span><strong id="st-dur" class="mono">0.00s</strong></div>
+              <div class="stat-card"><span data-i18n="stats.sampleRate">Sample Rate</span><strong id="st-sr" class="mono">22050 Hz</strong></div>
+              <div class="stat-card"><span data-i18n="stats.peak">Peak</span><strong id="st-peak" class="mono">-0.0 dB</strong></div>
+              <div class="stat-card"><span data-i18n="stats.rms">RMS Loudness</span><strong id="st-rms" class="mono">-16.0 dB</strong></div>
+            </div>
+          </aside>
+
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title" data-i18n="editor.waveform">Waveform & Playback</h2>
+              <button type="button" id="btn-download" class="btn btn-sm btn-primary" data-i18n="editor.download">Download Processed WAV</button>
+            </div>
+            <div class="wave-box">
+              <canvas id="wave-canvas" width="900" height="240"></canvas>
+            </div>
+            <audio id="audio-player" controls style="width: 100%; margin-top: 14px"></audio>
+          </section>
+
+          <aside class="panel">
+            <h2 class="panel-title" data-i18n="editor.dspChain">DSP Processing Chain</h2>
+            <div class="field" style="margin-top: 12px">
+              <label><span data-i18n="editor.denoise">Spectral Noise Reduction</span> <span id="v-denoise" class="mono">75%</span></label>
+              <input type="range" id="r-denoise" min="0" max="100" value="75" />
+            </div>
+            <div class="field">
+              <label><span data-i18n="editor.highpass">High-Pass Rumble Filter (Hz)</span> <span id="v-hp" class="mono">80 Hz</span></label>
+              <input type="range" id="r-hp" min="0" max="200" step="10" value="80" />
+            </div>
+            <div class="field">
+              <label for="sel-norm" data-i18n="editor.normalize">Loudness Normalization</label>
+              <select id="sel-norm" class="select">
+                <option value="none" data-i18n="editor.normNone">Off</option>
+                <option value="peak" data-i18n="editor.normPeak">Peak (-1.0 dBFS)</option>
+                <option value="rms" selected data-i18n="editor.normRms">Podcast RMS (-16 dBFS)</option>
+              </select>
+            </div>
+            <div class="row-2">
+              <div class="field">
+                <label for="in-tstart" data-i18n="editor.trimStart">Trim Start (ms)</label>
+                <input id="in-tstart" type="number" min="0" value="0" class="input mono" />
+              </div>
+              <div class="field">
+                <label for="in-tend" data-i18n="editor.trimEnd">Trim End (ms, 0 = full)</label>
+                <input id="in-tend" type="number" min="0" value="0" class="input mono" />
+              </div>
+            </div>
+            <button type="button" id="btn-apply" class="btn btn-primary" style="width: 100%" data-i18n="editor.apply">
+              Apply DSP & Update Waveform
+            </button>
+          </aside>
+        </section>
+
+        <!-- TTS TAB -->
+        <section id="view-tts" class="grid-2" style="display: none">
+          <div class="panel">
+            <h2 class="panel-title" data-i18n="tts.title">Offline Local TTS Voiceover</h2>
+            <p class="panel-sub" data-i18n="tts.subtitle">Synthesize voiceovers locally using installed Windows SAPI voices.</p>
+            <div class="row-2" style="margin-top: 14px">
+              <div class="field">
+                <label for="sel-voice" data-i18n="tts.voice">Local Voice</label>
+                <select id="sel-voice" class="select"></select>
+              </div>
+              <div class="field">
+                <label><span data-i18n="tts.rate">Speaking Rate</span> <span id="v-rate" class="mono">0</span></label>
+                <input type="range" id="r-rate" min="-6" max="6" value="0" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="txt-tts" data-i18n="tts.text">Script Text</label>
+              <textarea id="txt-tts" rows="5" class="input">Welcome to VoiceForge, a completely local audio mastering and voiceover studio.</textarea>
+            </div>
+            <button type="button" id="btn-synth" class="btn btn-primary" data-i18n="tts.synthesize">
+              Synthesize to Waveform Editor
+            </button>
+          </div>
+          <div class="panel">
+            <h2 class="panel-title" data-i18n="tts.engines">Local TTS Engines Status</h2>
+            <div id="tts-engine-list" class="stack" style="margin-top: 12px"></div>
+          </div>
+        </section>
+
+        <!-- BATCH TAB -->
+        <section id="view-batch" class="panel" style="display: none">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title" data-i18n="batch.title">Batch Audio Processor & Converter</h2>
+              <p class="panel-sub" data-i18n="batch.subtitle">Convert and master multiple WAV files into one ZIP archive.</p>
+            </div>
+            <button type="button" id="btn-batch-run" class="btn btn-primary" data-i18n="batch.run">Process & Download ZIP</button>
+          </div>
+          <div class="row-3">
+            <div class="field">
+              <label data-i18n="batch.addFiles">Select WAV Files</label>
+              <input type="file" id="in-batch-wavs" accept=".wav,audio/wav" multiple class="input" />
+            </div>
+            <div class="field">
+              <label for="sel-bsr" data-i18n="batch.sampleRate">Target Sample Rate</label>
+              <select id="sel-bsr" class="select mono">
+                <option value="22050">22050 Hz</option>
+                <option value="44100" selected>44100 Hz</option>
+                <option value="48000">48000 Hz</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sel-bch" data-i18n="batch.channels">Channels</label>
+              <select id="sel-bch" class="select">
+                <option value="1" selected>Mono (1 ch)</option>
+                <option value="2">Stereo (2 ch)</option>
+              </select>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <div id="toast" class="toast" hidden></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
