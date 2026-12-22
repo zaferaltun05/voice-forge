@@ -20,3 +20,4 @@ jobs:
       - run: pip install -r requirements.txt pytest
       - run: python -m pytest -v
       - run: python scripts/package.py
+      - run: python scripts/smoke_package.py

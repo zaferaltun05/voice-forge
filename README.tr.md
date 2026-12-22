@@ -1,40 +1,41 @@
 # VoiceForge
 
-<p align="center">
-  <img src="assets/logo.svg" alt="VoiceForge Logosu" width="120" height="120" />
-</p>
+<p align="center"><img src="voiceforge/web/logo.svg" alt="VoiceForge logosu" width="112" height="112" /></p>
 
-**VoiceForge**, Python (**NumPy**) ve yerel web arayüzüyle geliştirilmiş %100 çevrimdışı ses işleme, spektral gürültü azaltma, ses normalizasyonu, dalga formu düzenleme, toplu ses dönüştürme ve yerel TTS seslendirme stüdyosudur. Bulut API, karakter ücreti ve izinsiz ses klonlama yoktur.
+Kendi bilgisayarınızda çalışan ses düzenleyici ve seslendirme stüdyosu. Kayıtları keser ve temizler, metinleri birden çok konuşmacıyla okur, çok sayıda dosyayı bir kerede dönüştürür. Bulut hizmeti kullanmaz. [English](README.md)
 
-- **İngilizce belge:** [README.md](README.md)
-- **Kullanıcı Kılavuzu:** [docs/USER_GUIDE.md](docs/USER_GUIDE.md)
-- **Mimari:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- **Güvenlik Politikası:** [SECURITY.md](SECURITY.md)
+![Ses düzenleyici](docs/screenshots/editor-light-tr.png)
 
 ## Özellikler
 
-- **Dalga Formu Görüntüleme ve Kayıt:** Etkileşimli HTML5 Canvas dalga formu, tarayıcı mikrofonundan PCM WAV kaydı, kırpma/kesme ve canlı oynatma.
-- **Spektral Gürültü Azaltma ve Yüksek Geçiren Filtre:** NumPy tabanlı gerçek STFT spektral çıkarma ve 80 Hz gürültü filtresi.
-- **Ses Seviyesi Normalizasyonu:** Tepe (`-1.0 dBFS`) ve Podcast RMS (`-16.0 dBFS`) normalizasyonu, kırpılma önleyici sınırlayıcıyla.
-- **Ücretsiz Yerel TTS:** Yüklü yerel Windows SAPI sesleriyle çevrimdışı seslendirme ve isteğe bağlı yerel Piper ONNX CLI algılaması.
-- **Toplu Ses Dönüştürme:** Birden çok WAV dosyasına gürültü azaltma, normalizasyon, kanal dönüşümü ve yeniden örnekleme uygulayıp tek ZIP paketinde indirme.
-- **Sertleştirilmiş Yerel Sunucu (`127.0.0.1`):** `Host`, `Origin` ve `application/json` denetimleri.
-- **Tam EN/TR Dil Desteği ve İki Tema:** %100 anahtar eşitliği testli EN/TR arayüz ve Koyu/Açık tema.
+- **Düzenleyici:** dosya açma veya kaydetme, dalga formunda seçim, kırpma, silme, dosya ekleme, geri alma
+- **Ses iyileştirme:** sürekli gürültüyü azaltma, uğultu filtresi, tepe veya ortalama ses düzeyi (patlama olmadan)
+- **Seslendirme:** Windows sesleri (Türkçe dâhil), isteğe bağlı Piper sesleri; her konuşmacıya ayrı ses, hız ve perde; paragraf ve duraklama
+- **Toplu işlem:** her metin veya paragraf için ayrı dosya, çok sayıda kaydı dönüştürme, ilerleme ve iptal
+- **Biçimler:** WAV 16/24 bit; FFmpeg kuruluysa MP3 kaydetme, MP3, FLAC, OGG ve M4A açma
+- Türkçe ve İngilizce, açık ve koyu tema
 
-## Ekran Görüntüleri
+![Seslendirme](docs/screenshots/voice-light-tr.png)
 
-| Dalga Formu ve DSP (Koyu · EN) | Dalga Formu ve DSP (Açık · TR) |
-|---|---|
-| ![VoiceForge Koyu EN](docs/screenshots/studio-dark-en.png) | ![VoiceForge Açık TR](docs/screenshots/studio-light-tr.png) |
+## Başlatma
 
-## Hızlı Başlangıç
+Python 3.11 veya üstü gerekir.
+
+- **Windows:** `start-voiceforge.cmd` dosyasını açın. NumPy eksikse indirmeden önce sorar.
+- **Diğer:** `pip install -r requirements.txt`, sonra `python -m voiceforge.server --open`
+
+Windows'a Türkçe ses eklemek için: Ayarlar › Zaman ve dil › Konuşma.
+
+## Geliştirme
 
 ```bash
-pip install -r requirements.txt
-python -m voiceforge.server
+pip install -r requirements.txt pytest
+python -m pytest
+python scripts/package.py
 ```
-Tarayıcınızda `http://127.0.0.1:47860` adresini açın.
 
-## Lisans
+## Belgeler
 
-MIT — bkz. [LICENSE](LICENSE) ve [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[Kullanım kılavuzu](docs/USER_GUIDE.md) · [Mimari](docs/ARCHITECTURE.md) · [Bilinen sınırlar](docs/KNOWN_LIMITATIONS.md) · [Güvenlik](SECURITY.md) · [Üçüncü taraf lisansları](THIRD_PARTY_NOTICES.md) · [Değişiklikler](CHANGELOG.md)
+
+Kılavuzlar İngilizcedir. Lisans: [MIT](LICENSE). Piper seslerinin kendi lisansları vardır; bazıları ticari kullanıma kapalıdır.

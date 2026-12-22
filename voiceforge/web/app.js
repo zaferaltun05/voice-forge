@@ -1,293 +1,350 @@
-const state = {
-  lang: "en",
-  theme: "dark",
-  catalogs: {},
-  currentWavB64: null,
-  peaks: [],
-  batchFiles: [],
-  mediaRecorder: null
+// Start, tabs, language and theme, and the speech and batch views.
+
+import { $, element, limits, loadCatalogs, locale, memory, notify, notifyError, post, request, runJob, saveUrl, t, translatePage } from "./common.js";
+import { draw, hasUnsavedWork, initEditor, openClip, readEffects, render } from "./editor.js";
+
+let meta;
+let speakers = [""];
+let voiceSettings = {}; // By speaker: voice, rate, pitch
+try {
+  voiceSettings = JSON.parse(memory.get("voices")) ?? {};
+} catch {}
+
+// --- Tabs, language, theme ------------------------------------------------------------------------
+
+function openTab(name) {
+  for (const tab of document.querySelectorAll(".nav-tab")) {
+    const active = tab.dataset.tab === name;
+    tab.classList.toggle("active", active);
+    if (active) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
+    $(`view-${tab.dataset.tab}`).hidden = !active;
+  }
+  draw();
+}
+
+function translateAll() {
+  translatePage();
+  $("btn-lang").textContent = locale.lang === "en" ? "Türkçe" : "English";
+  $("btn-lang").lang = locale.lang === "en" ? "tr" : "en";
+  $("btn-theme").textContent = t(document.documentElement.dataset.theme === "dark" ? "theme.light" : "theme.dark");
+  for (const select of document.querySelectorAll(".formats")) {
+    const chosen = select.value;
+    const formats = [["wav:16", t("export.wav16")], ["wav:24", t("export.wav24")]];
+    if (meta.tools.ffmpeg) for (const k of [128, 192, 320]) formats.push([`mp3:${k}`, `MP3 · ${k} kbit/s`]);
+    select.replaceChildren(...formats.map(([value, textContent]) => element("option", { value, textContent })));
+    if (chosen) select.value = chosen;
+  }
+  $("format-note").textContent = t(meta.tools.ffmpeg ? "source.withFfmpeg" : "source.withoutFfmpeg");
+  render();
+  showSpeakers();
+  showModels();
+}
+
+const setTheme = (theme) => (document.documentElement.dataset.theme = theme);
+
+// --- Speech ---------------------------------------------------------------------------------------
+
+const languageName = (code) => {
+  try {
+    return new Intl.DisplayNames(locale.lang, { type: "language" }).of(code);
+  } catch {
+    return code;
+  }
 };
 
-const canvas = document.getElementById("wave-canvas");
-const ctx = canvas.getContext("2d");
-
-function notify(msg) {
-  const el = document.getElementById("toast");
-  el.textContent = msg;
-  el.hidden = false;
-  clearTimeout(notify._t);
-  notify._t = setTimeout(() => (el.hidden = true), 3000);
+/** Settings of a speaker. Without own choice, speakers take turns with the voices in the language of the page. */
+function settingsFor(speaker) {
+  const known = voiceSettings[speaker];
+  if (known && meta.voices.some((v) => v.id === known.voice)) return known;
+  const own = meta.voices.filter((v) => v.language.startsWith(locale.lang));
+  const suitable = own.length ? own : meta.voices;
+  const voice = suitable[Math.max(0, speakers.indexOf(speaker)) % (suitable.length || 1)];
+  return { voice: voice?.id ?? "", rate: 1, pitch: 0 };
 }
 
-function t(key) {
-  return state.catalogs[state.lang]?.[key] ?? state.catalogs.en?.[key] ?? key;
-}
-
-function applyTranslations() {
-  document.documentElement.lang = state.lang;
-  document.querySelectorAll("[data-i18n]").forEach((el) => {
-    el.textContent = t(el.getAttribute("data-i18n"));
+function showSpeakers() {
+  const rows = speakers.map((speaker, i) => {
+    const settings = { ...settingsFor(speaker) };
+    const update = () => {
+      voiceSettings[speaker] = { ...settings };
+      memory.set("voices", JSON.stringify(voiceSettings));
+    };
+    const field = (id, label, control, output) => {
+      control.id = `${id}-${i}`;
+      return element("div", { className: "field" }, element("label", { htmlFor: control.id }, label, ...(output ? [" ", output] : [])), control);
+    };
+    const voice = element("select", { className: "select" });
+    for (const v of meta.voices) {
+      const engine = v.engine === "piper" ? " · Piper" : "";
+      voice.append(element("option", { value: v.id, textContent: `${v.name} (${languageName(v.language)})${engine}` }));
+    }
+    voice.value = settings.voice;
+    const slider = (key, min, max, stepSize, format) => {
+      const output = element("output", { className: "mono", textContent: format(settings[key]) });
+      const input = element("input", { type: "range", min, max, step: stepSize });
+      input.value = settings[key];
+      input.oninput = () => {
+        settings[key] = Number(input.value);
+        output.textContent = format(settings[key]);
+        update();
+      };
+      return [input, output];
+    };
+    const [rate, rateText] = slider("rate", 0.5, 2, 0.05, (v) => `${v.toFixed(2)}×`);
+    const [pitch, pitchText] = slider("pitch", -50, 50, 5, (v) => `${v > 0 ? "+" : ""}${v} %`);
+    const hasPitch = () => meta.voices.find((v) => v.id === voice.value)?.pitch ?? false;
+    pitch.disabled = !hasPitch();
+    voice.onchange = () => {
+      settings.voice = voice.value;
+      if (!hasPitch()) {
+        settings.pitch = pitch.value = 0;
+        pitchText.textContent = "0 %";
+      }
+      pitch.disabled = !hasPitch();
+      update();
+    };
+    return element(
+      "fieldset",
+      { className: "speaker" },
+      element("legend", { textContent: speaker || t(speakers.length > 1 ? "voice.others" : "voice.voice") }),
+      field("voice", t("voice.voice"), voice),
+      field("rate", t("voice.rate"), rate, rateText),
+      field("pitch", t("voice.pitch"), pitch, pitchText)
+    );
   });
-  document.getElementById("btn-lang").textContent = state.lang === "en" ? "TR" : "EN";
-  document.getElementById("btn-theme").textContent = state.theme === "dark" ? t("theme.light") : t("theme.dark");
+  $("speakers").replaceChildren(...rows);
+  $("btn-speak").disabled = $("btn-many").disabled = !meta.voices.length;
 }
 
-function drawWaveform(peaks) {
-  const w = canvas.width;
-  const h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
+let scriptTimer;
+let scriptRequest = 0;
+function scriptChanged() {
+  memory.set("script", $("in-script").value);
+  clearTimeout(scriptTimer);
+  scriptTimer = setTimeout(readScript, 300);
+}
 
-  // Center baseline
-  ctx.strokeStyle = state.theme === "dark" ? "rgba(255,255,255,0.12)" : "rgba(15,23,42,0.14)";
-  ctx.beginPath();
-  ctx.moveTo(0, h / 2);
-  ctx.lineTo(w, h / 2);
-  ctx.stroke();
-
-  if (!peaks || peaks.length === 0) return;
-  const barW = w / peaks.length;
-  for (let i = 0; i < peaks.length; i++) {
-    const val = peaks[i];
-    const barH = Math.max(2, val * (h - 24));
-    ctx.fillStyle = val > 0.85 ? "#F59E0B" : state.theme === "dark" ? "#10B981" : "#047857";
-    ctx.fillRect(i * barW + 0.5, (h - barH) / 2, Math.max(1.5, barW - 1.2), barH);
+async function readScript() {
+  const id = ++scriptRequest;
+  let found = [""];
+  try {
+    if ($("in-script").value.trim()) found = (await post("/api/script", { text: $("in-script").value })).speakers;
+  } catch {} // An empty or too long script is reported when it is spoken
+  if (id !== scriptRequest) return;
+  if (JSON.stringify(found) !== JSON.stringify(speakers)) {
+    speakers = found;
+    showSpeakers();
   }
 }
 
-function setAudioPayload(data) {
-  state.currentWavB64 = data.wav_b64;
-  state.peaks = data.peaks || [];
-  document.getElementById("audio-player").src = data.wav_b64;
-  document.getElementById("st-dur").textContent = `${data.stats.duration_sec.toFixed(2)}s`;
-  document.getElementById("st-sr").textContent = `${data.stats.sample_rate} Hz`;
-  document.getElementById("st-peak").textContent = `${data.stats.peak_dbfs} dB`;
-  document.getElementById("st-rms").textContent = `${data.stats.rms_dbfs} dB`;
-  drawWaveform(state.peaks);
-}
-
-async function loadDemo() {
-  const res = await fetch("/api/demo");
-  const data = await res.json();
-  setAudioPayload(data);
-}
-
-async function init() {
-  const [en, tr, meta] = await Promise.all([
-    fetch("/locales/en.json").then((r) => r.json()),
-    fetch("/locales/tr.json").then((r) => r.json()),
-    fetch("/api/meta").then((r) => r.json())
-  ]);
-  state.catalogs = { en, tr };
-
-  const params = new URLSearchParams(window.location.search);
-  if (params.get("theme") === "light") {
-    state.theme = "light";
-    document.documentElement.setAttribute("data-theme", "light");
-  }
-  if (params.get("lang") === "tr") state.lang = "tr";
-  applyTranslations();
-
-  // Populate TTS voices & engines
-  const selVoice = document.getElementById("sel-voice");
-  for (const v of meta.tts.sapi_voices || []) {
-    selVoice.add(new Option(`${v.name} (${v.culture})`, v.name));
-  }
-  const engList = document.getElementById("tts-engine-list");
-  for (const eng of meta.tts.engines || []) {
-    const div = document.createElement("div");
-    div.className = "engine-card";
-    div.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><strong>${eng.name}</strong><span class="pill mono">${eng.status}</span></div><div class="panel-sub">${eng.languages} · ${eng.license}</div><div class="panel-sub">${eng.note}</div>`;
-    engList.appendChild(div);
-  }
-
-  await loadDemo();
-}
-
-document.querySelectorAll(".nav-tab").forEach((btn) => {
-  btn.onclick = () => {
-    const target = btn.getAttribute("data-tab");
-    document.querySelectorAll(".nav-tab").forEach((b) => b.classList.toggle("active", b === btn));
-    document.getElementById("view-editor").style.display = target === "editor" ? "grid" : "none";
-    document.getElementById("view-tts").style.display = target === "tts" ? "grid" : "none";
-    document.getElementById("view-batch").style.display = target === "batch" ? "block" : "none";
-  };
+const spokenWith = (names) => ({
+  voices: Object.fromEntries([...new Set(["", ...names])].map((name) => [name, settingsFor(name)])),
+  paragraph_pause_ms: Math.max(0, Math.min(10, Number($("in-pause").value) || 0)) * 1000,
+  gpu: $("chk-gpu").checked
 });
 
-document.getElementById("btn-lang").onclick = () => {
-  state.lang = state.lang === "en" ? "tr" : "en";
-  applyTranslations();
-};
-document.getElementById("btn-theme").onclick = () => {
-  state.theme = state.theme === "dark" ? "light" : "dark";
-  document.documentElement.setAttribute("data-theme", state.theme);
-  applyTranslations();
-  drawWaveform(state.peaks);
+const outputFormat = (id) => {
+  const [format, quality] = $(id).value.split(":");
+  return { format, [format === "mp3" ? "kbps" : "bit_depth"]: Number(quality) };
 };
 
-document.getElementById("r-denoise").oninput = (e) => (document.getElementById("v-denoise").textContent = `${e.target.value}%`);
-document.getElementById("r-hp").oninput = (e) => (document.getElementById("v-hp").textContent = `${e.target.value} Hz`);
-document.getElementById("r-rate").oninput = (e) => (document.getElementById("v-rate").textContent = e.target.value);
-
-document.getElementById("btn-demo").onclick = loadDemo;
-
-function encodePcmWav(floatSamples, sampleRate) {
-  const len = floatSamples.length;
-  const buf = new ArrayBuffer(44 + len * 2);
-  const v = new DataView(buf);
-  const wr = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
-  wr(0, "RIFF"); v.setUint32(4, 36 + len * 2, true); wr(8, "WAVE"); wr(12, "fmt ");
-  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * 2, true);
-  v.setUint16(32, 2, true); v.setUint16(34, 16, true); wr(36, "data"); v.setUint32(40, len * 2, true);
-  for (let i = 0; i < len; i++) {
-    const s = Math.max(-1, Math.min(1, floatSamples[i]));
-    v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+/** Runs a job of one of the two views; meanwhile its buttons are off. */
+async function withJob(box, buttons, start, finish) {
+  buttons.forEach((id) => ($(id).disabled = true));
+  try {
+    const job = await runJob($(box), start);
+    if (job) await finish(job);
+  } catch (err) {
+    notifyError(err);
+  } finally {
+    buttons.forEach((id) => ($(id).disabled = false));
   }
-  const bytes = new Uint8Array(buf);
-  let bin = "";
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return "data:audio/wav;base64," + btoa(bin);
 }
 
-let recCtx = null, recStream = null, recNode = null, recChunks = [];
-document.getElementById("btn-rec").onclick = async () => {
-  const btn = document.getElementById("btn-rec");
-  if (recCtx) {
-    recNode.disconnect(); recStream.getTracks().forEach((tr) => tr.stop());
-    const sr = recCtx.sampleRate; await recCtx.close(); recCtx = null;
-    btn.textContent = t("editor.record");
-    const total = recChunks.reduce((a, b) => a + b.length, 0);
-    const merged = new Float32Array(total);
-    let off = 0; for (const c of recChunks) { merged.set(c, off); off += c.length; }
-    recChunks = [];
-    const res = await fetch("/api/process", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ wav_b64: encodePcmWav(merged, sr), denoise_strength: 0, highpass_hz: 0, normalize_mode: "none" })
-    });
-    const data = await res.json();
-    if (res.ok) { setAudioPayload(data); notify("Microphone recording loaded."); }
-    return;
-  }
+const saveZip = (name) => (job) => {
+  saveUrl(`/api/jobs/${job.id}/download`, name);
+  notify(t("job.done", { count: job.result.files }));
+};
+
+const voiceButtons = ["btn-speak", "btn-many"];
+
+function speakScript() {
+  const text = $("in-script").value;
+  if (hasUnsavedWork() && !confirm(t("source.replace"))) return;
+  return withJob(
+    "job-voice",
+    voiceButtons,
+    async () => {
+      const found = (await post("/api/script", { text })).speakers;
+      return post("/api/speech", { items: [{ name: "speech", text }], ...spokenWith(found) });
+    },
+    async (job) => {
+      await openClip(job.result.clip, t("voice.fileName"));
+      openTab("editor");
+    }
+  );
+}
+
+function speakMany() {
+  const files = [...$("in-texts").files];
+  return withJob(
+    "job-voice",
+    voiceButtons,
+    async () => {
+      const items = [];
+      for (const file of files) items.push({ name: file.name, text: await readText(file) });
+      if (!items.length) items.push({ name: t("voice.fileName"), text: $("in-script").value });
+      const names = new Set();
+      for (const item of items) for (const name of (await post("/api/script", { text: item.text })).speakers) names.add(name);
+      const split = $("chk-split").checked;
+      return post("/api/speech", { items, target: "zip", split, ...spokenWith(names), ...outputFormat("sel-many-format") });
+    },
+    saveZip("voiceforge-speech.zip")
+  );
+}
+
+/** Text files from older Windows programs are not UTF-8 but use the Turkish code page. */
+async function readText(file) {
+  const bytes = await file.arrayBuffer();
+  const [a, b] = new Uint8Array(bytes);
+  if (a === 0xff && b === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
   try {
-    recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    recCtx = new AudioContext();
-    const src = recCtx.createMediaStreamSource(recStream);
-    recNode = recCtx.createScriptProcessor(4096, 1, 1);
-    recChunks = [];
-    recNode.onaudioprocess = (ev) => recChunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
-    src.connect(recNode); recNode.connect(recCtx.destination);
-    btn.textContent = t("editor.stopRecord");
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
-    notify("Microphone permission denied or no capture device found.");
+    return new TextDecoder("windows-1254").decode(bytes);
   }
-};
-document.getElementById("btn-load-wav").onclick = () => document.getElementById("input-wav").click();
-document.getElementById("input-wav").onchange = (e) => {
-  const f = e.target.files?.[0];
-  if (!f) return;
-  const r = new FileReader();
-  r.onload = async () => {
-    const res = await fetch("/api/process", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ wav_b64: String(r.result), denoise_strength: 0, highpass_hz: 0, normalize_mode: "none" })
-    });
-    const data = await res.json();
-    if (res.ok) setAudioPayload(data);
-    else notify(data.error || "Failed to load WAV");
+}
+
+// --- Voices and models ----------------------------------------------------------------------------
+
+function showModels() {
+  const own = meta.voices.filter((v) => v.engine === "windows");
+  const turkish = own.some((v) => v.language.startsWith("tr"));
+  $("voices-note").textContent = own.length
+    ? t("models.windows", { count: own.length }) + (turkish ? "" : ` ${t("models.noTurkish")}`)
+    : t("models.noWindows");
+  $("piper-note").textContent = t(meta.tools.piper ? "models.piper" : "models.noPiper");
+  $("gpu-field").hidden = !meta.tools.piper;
+  $("models").replaceChildren(
+    ...meta.models.map((m) => {
+      const size = `${Math.max(1, Math.round(m.size / 1048576))} MB`;
+      const detail = m.ready ? `${languageName(m.language)} · ${m.sample_rate} Hz · ${size}` : t("models.incomplete");
+      const remove = element("button", { type: "button", className: "btn btn-sm", textContent: t("models.delete"), ariaLabel: `${t("models.delete")}: ${m.name}` });
+      remove.onclick = async () => {
+        if (!confirm(t("models.confirm", { name: m.name }))) return;
+        try {
+          await request("DELETE", `/api/models/${encodeURIComponent(m.name)}`);
+          await refresh();
+        } catch (err) {
+          notifyError(err);
+        }
+      };
+      const text = element("div", {}, element("strong", { textContent: m.name }), element("div", { className: "note", textContent: detail }));
+      return element("li", {}, text, remove);
+    })
+  );
+}
+
+async function refresh(windows = false) {
+  meta = await (await request("GET", `/api/meta${windows ? "?refresh=1" : ""}`)).json();
+  Object.assign(limits, meta.limits);
+  showSpeakers();
+  showModels();
+}
+
+async function addModels(files) {
+  $("btn-model").disabled = true;
+  try {
+    for (const file of files) await request("POST", `/api/models?name=${encodeURIComponent(file.name)}`, file);
+    notify(t("models.added"));
+  } catch (err) {
+    notifyError(err);
+  }
+  await refresh().catch(notifyError);
+  $("btn-model").disabled = false;
+}
+
+// --- Batch ----------------------------------------------------------------------------------------
+
+function runBatch() {
+  const files = [...$("in-batch").files];
+  if (!files.length) return notify(t("batch.none"), true);
+  if (files.length > limits.items) return notify(t("error.too_many"), true);
+  return withJob(
+    "job-batch",
+    ["btn-batch"],
+    async (uploading) => {
+      const sent = [];
+      for (const file of files) {
+        uploading(sent.length + 1, files.length);
+        sent.push({ name: file.name, id: (await post("/api/uploads", file)).id });
+      }
+      const effects = {
+        ...readEffects("batch-"),
+        target_sample_rate: Number($("sel-batch-rate").value) || null,
+        target_channels: Number($("sel-batch-channels").value) || null
+      };
+      return post("/api/batch", { files: sent, effects, ...outputFormat("sel-batch-format") });
+    },
+    saveZip("voiceforge-batch.zip")
+  );
+}
+
+// --- Start ----------------------------------------------------------------------------------------
+
+async function start() {
+  const wanted = new URLSearchParams(location.search);
+  const lang = wanted.get("lang") ?? memory.get("lang") ?? navigator.language.slice(0, 2);
+  locale.lang = lang === "tr" ? "tr" : "en";
+  const system = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  setTheme((wanted.get("theme") ?? memory.get("theme") ?? system) === "light" ? "light" : "dark");
+  await loadCatalogs();
+  meta = await (await request("GET", "/api/meta")).json();
+  Object.assign(limits, meta.limits);
+  $("in-script").value = memory.get("script") ?? t("voice.example");
+  initEditor();
+  translateAll();
+  readScript();
+
+  for (const tab of document.querySelectorAll(".nav-tab")) tab.onclick = () => openTab(tab.dataset.tab);
+  openTab("editor");
+  $("btn-lang").onclick = () => {
+    const untouched = $("in-script").value === t("voice.example");
+    locale.lang = locale.lang === "en" ? "tr" : "en";
+    memory.set("lang", locale.lang);
+    if (untouched) $("in-script").value = t("voice.example");
+    translateAll();
+    readScript();
   };
-  r.readAsDataURL(f);
-};
-
-document.getElementById("btn-apply").onclick = async () => {
-  const norm = document.getElementById("sel-norm").value;
-  const res = await fetch("/api/process", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      wav_b64: state.currentWavB64,
-      denoise_strength: Number(document.getElementById("r-denoise").value) / 100,
-      highpass_hz: Number(document.getElementById("r-hp").value),
-      normalize_mode: norm,
-      target_dbfs: norm === "rms" ? -16.0 : -1.0,
-      trim_start_ms: Number(document.getElementById("in-tstart").value) || 0,
-      trim_end_ms: Number(document.getElementById("in-tend").value) || 0
-    })
+  $("btn-theme").onclick = () => {
+    setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+    memory.set("theme", document.documentElement.dataset.theme);
+    translateAll();
+  };
+  for (const prefix of ["", "batch-"]) {
+    for (const [name, unit] of [["denoise", " %"], ["highpass", " Hz"]]) {
+      const input = $(`r-${prefix}${name}`);
+      const show = () => ($(`v-${prefix}${name}`).textContent = input.value + unit);
+      input.oninput = show;
+      show();
+    }
+  }
+  $("in-script").addEventListener("input", scriptChanged);
+  $("btn-speak").onclick = speakScript;
+  $("btn-many").onclick = speakMany;
+  $("btn-batch").onclick = runBatch;
+  $("btn-refresh").onclick = () => refresh(true).catch(notifyError);
+  $("btn-model").onclick = () => $("in-model").click();
+  $("in-model").onchange = () => {
+    const files = [...$("in-model").files];
+    $("in-model").value = "";
+    if (files.length) addModels(files);
+  };
+  addEventListener("beforeunload", (ev) => {
+    if (hasUnsavedWork()) ev.preventDefault();
   });
-  const data = await res.json();
-  if (res.ok) {
-    setAudioPayload(data);
-    notify("DSP chain applied.");
-  } else {
-    notify(data.error || "Processing failed");
-  }
-};
+  document.body.dataset.ready = "true";
+}
 
-document.getElementById("btn-download").onclick = () => {
-  if (!state.currentWavB64) return;
-  const a = document.createElement("a");
-  a.href = state.currentWavB64;
-  a.download = "voiceforge-master.wav";
-  a.click();
-};
-
-document.getElementById("btn-synth").onclick = async () => {
-  const res = await fetch("/api/tts/synthesize", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      text: document.getElementById("txt-tts").value,
-      voice: document.getElementById("sel-voice").value || null,
-      rate: Number(document.getElementById("r-rate").value)
-    })
-  });
-  const data = await res.json();
-  if (res.ok) {
-    setAudioPayload(data);
-    document.querySelector('[data-tab="editor"]').click();
-    notify("Synthesized locally.");
-  } else {
-    notify(data.error || "TTS failed");
-  }
-};
-
-document.getElementById("in-batch-wavs").onchange = async (e) => {
-  state.batchFiles = [];
-  for (const f of Array.from(e.target.files || [])) {
-    const b64 = await new Promise((res) => {
-      const r = new FileReader();
-      r.onload = () => res(String(r.result));
-      r.readAsDataURL(f);
-    });
-    state.batchFiles.push({ name: f.name, wav_b64: b64 });
-  }
-};
-
-document.getElementById("btn-batch-run").onclick = async () => {
-  const res = await fetch("/api/batch", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      files: state.batchFiles,
-      denoise_strength: Number(document.getElementById("r-denoise").value) / 100,
-      highpass_hz: Number(document.getElementById("r-hp").value),
-      normalize_mode: document.getElementById("sel-norm").value,
-      target_sample_rate: Number(document.getElementById("sel-bsr").value),
-      target_channels: Number(document.getElementById("sel-bch").value)
-    })
-  });
-  if (!res.ok) {
-    notify("Batch conversion failed.");
-    return;
-  }
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "voiceforge-batch.zip";
-  a.click();
-  URL.revokeObjectURL(url);
-  notify("Batch ZIP downloaded.");
-};
-
-init();
+start().catch(notifyError);

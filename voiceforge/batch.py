@@ -1,106 +1,72 @@
+"""Several recordings or scripts at once, written into one ZIP."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-import io
-from pathlib import Path
 import re
+from typing import Callable, Iterable
 import zipfile
 
-from .dsp import (
-    convert_channels,
-    highpass_filter,
-    normalize_audio,
-    read_wav_bytes,
-    resample_audio,
-    spectral_denoise,
-    write_wav_bytes,
-)
+from .codecs import encode, read_audio_bytes
+from .dsp import AudioBuffer, AudioError, EffectOptions, apply_effects
+from .store import JobControl
+from .tts import Cancelled
+
+_RESERVED = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)", re.IGNORECASE)
 
 
 @dataclass
-class BatchAudioOptions:
-    denoise_strength: float = 0.0
-    highpass_hz: float = 0.0
-    normalize_mode: str = "none"  # "none" | "peak" | "rms"
-    target_dbfs: float = -1.0
-    target_sample_rate: int | None = None
-    target_channels: int | None = None
+class OutputOptions:
+    format: str = "wav"
     bit_depth: int = 16
+    kbps: int = 192
+    effects: EffectOptions = field(default_factory=EffectOptions)
 
 
-@dataclass
-class BatchAudioItem:
-    filename: str
-    ok: bool
-    size_bytes: int = 0
-    error: str | None = None
+def safe_stem(name: str) -> str:
+    """A file name without folder and ending that every system accepts. Letters of all languages stay."""
+    stem = re.split(r"[/\\]", name)[-1]
+    stem = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", stem) or stem
+    stem = re.sub(r'[\x00-\x1f\x7f<>:"/\\|?*]', "_", stem).strip(" .")[:80].rstrip(" .")
+    return f"_{stem}" if _RESERVED.fullmatch(stem) else stem or "audio"
 
 
-@dataclass
-class BatchAudioSummary:
-    total: int
-    completed: int
-    failed: int
-    items: list[BatchAudioItem] = field(default_factory=list)
+def unique_names(names: Iterable[str]) -> list[str]:
+    """Number equal names, also when they differ only in upper and lower case."""
+    used: set[str] = set()
+    result = []
+    for name in names:
+        candidate, number = name, 2
+        while candidate.casefold() in used:
+            candidate, number = f"{name} ({number})", number + 1
+        used.add(candidate.casefold())
+        result.append(candidate)
+    return result
 
 
-def _safe_stem(name: str) -> str:
-    stem = Path(name).stem
-    return re.sub(r"[^A-Za-z0-9_-]+", "-", stem).strip("-") or "audio"
-
-
-def process_batch_wavs(
-    files: list[tuple[str, bytes]],
-    options: BatchAudioOptions,
-    output_dir: Path | None = None,
-) -> tuple[BatchAudioSummary, bytes | None]:
-    """Process and convert multiple WAV files non-destructively into a ZIP or output folder."""
-    summary = BatchAudioSummary(total=len(files), completed=0, failed=0)
-    zip_buf: io.BytesIO | None = None
-    zf: zipfile.ZipFile | None = None
-
-    if output_dir is not None:
-        output_dir.mkdir(parents=True, exist_ok=True)
-    else:
-        zip_buf = io.BytesIO()
-        zf = zipfile.ZipFile(zip_buf, mode="w", compression=zipfile.ZIP_DEFLATED)
-
-    try:
-        for orig_name, raw_bytes in files:
-            out_name = f"{_safe_stem(orig_name)}_processed.wav"
+def write_zip(items: list[tuple[str, Callable[[], AudioBuffer]]], options: OutputOptions, control: JobControl) -> int:
+    """Create every item and put it into the ZIP. An item that fails is reported and does not stop the others."""
+    names = unique_names(safe_stem(name) for name, _ in items)
+    written = 0
+    last: Exception | None = None
+    with zipfile.ZipFile(control.output, "w", compression=zipfile.ZIP_STORED) as archive:
+        for (original, make), name in zip(items, names):
+            if control.should_stop():
+                raise Cancelled
             try:
-                audio = read_wav_bytes(raw_bytes)
-                if options.highpass_hz > 0:
-                    audio = highpass_filter(audio, options.highpass_hz)
-                if options.denoise_strength > 0:
-                    audio = spectral_denoise(audio, options.denoise_strength)
-                if options.normalize_mode in ("peak", "rms"):
-                    audio = normalize_audio(audio, mode=options.normalize_mode, target_dbfs=options.target_dbfs)
-                if options.target_channels in (1, 2):
-                    audio = convert_channels(audio, options.target_channels)
-                if options.target_sample_rate:
-                    audio = resample_audio(audio, options.target_sample_rate)
-
-                out_bytes = write_wav_bytes(audio, bit_depth=options.bit_depth)
-
-                if output_dir is not None:
-                    target = output_dir / out_name
-                    c = 1
-                    while target.exists():
-                        target = output_dir / f"{_safe_stem(orig_name)}_processed_{c:03d}.wav"
-                        c += 1
-                    target.write_bytes(out_bytes)
-                    out_name = target.name
-                elif zf is not None:
-                    zf.writestr(out_name, out_bytes)
-
-                summary.completed += 1
-                summary.items.append(BatchAudioItem(filename=out_name, ok=True, size_bytes=len(out_bytes)))
+                audio = apply_effects(make(), options.effects)
+                data = encode(audio, options.format, options.bit_depth, options.kbps)
+                archive.writestr(f"{name}.{options.format}", data)
+                written += 1
+            except Cancelled:
+                raise
             except Exception as exc:
-                summary.failed += 1
-                summary.items.append(BatchAudioItem(filename=out_name, ok=False, error=str(exc)))
-    finally:
-        if zf is not None:
-            zf.close()
+                last = exc
+                control.problem(original, exc)
+            control.step()
+    if last and not written:
+        raise last if isinstance(last, AudioError) else AudioError("internal", str(last))
+    return written
 
-    return summary, (zip_buf.getvalue() if zip_buf is not None else None)
+
+def read_file(load: Callable[[], bytes]) -> Callable[[], AudioBuffer]:
+    return lambda: read_audio_bytes(load())

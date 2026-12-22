@@ -1,6 +1,17 @@
-# VoiceForge — Known Limitations
+# Known limitations
 
-1. **WAV Native Codec:** Built-in zero-dependency codec supports 8/16/24/32-bit PCM WAV input and 16/24-bit PCM WAV output. MP3/FLAC require external FFmpeg conversion outside VoiceForge.
-2. **Windows SAPI TTS:** Built-in offline TTS uses Windows `System.Speech` and therefore depends on voices installed in Windows Settings. On Linux/macOS, SAPI is reported as `unavailable`.
-3. **Optional Piper ONNX:** Piper VITS models are not bundled inside the portable zip; users can install `piper` locally to enable them.
-4. **Microphone Recording:** Browser microphone recording requires a connected capture device and browser permission; not tested against physical microphone hardware in CI.
+- Windows voices need Windows. On Linux and macOS speech works only with Piper.
+- There is no setting for emotion or emphasis, because the supported voices do not have one. Piper voices have no pitch setting, and of models with several speakers the first is used.
+- Voices are not cloned. This is intentional.
+- MP3 and all formats except WAV need an installed FFmpeg with `libmp3lame`.
+- Noise reduction helps against steady noise (fan, hiss), not against music, voices or echo. Strong settings make speech sound dull.
+- Loudness is measured as RMS and not as LUFS; platforms that ask for LUFS may show a different number.
+- More than two channels are mixed to mono.
+- Edits are lost when the page is closed; save the file before. The page asks.
+- An audio file may have up to 300 MB and four hours. Long recordings need memory: filters on half an hour of stereo at 48 kHz used 1.3 to 2.3 GB in a test.
+
+## Not tested
+
+- A real microphone (the test uses the test microphone of the browser).
+- Piper on an NVIDIA GPU. If Piper finds no suitable GPU, it silently uses the processor.
+- Linux and macOS, Python versions other than 3.14, browsers other than Microsoft Edge, and the GitHub Actions workflow.

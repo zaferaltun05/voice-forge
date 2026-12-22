@@ -1,4 +1,14 @@
 # Changelog
 
 ## [1.0.0] - 2026-12-23
-- Initial release: STFT spectral noise reduction, 80 Hz high-pass filter, Peak & RMS normalization, 16/24-bit WAV I/O, trim/cut/resample/channel conversion, real-time HTML5 Canvas waveform viewer, microphone recording, Windows SAPI offline TTS synthesis, batch ZIP converter, hardened `127.0.0.1` HTTP server (`Host`/`Origin`/`Content-Type` checks), EN/TR localization, Dark/Light themes, pytest suite, CI, and portable zip package.
+
+First version.
+
+### Added
+- Waveform editor: open, record, select, trim, cut, append with a pause, undo and redo.
+- Noise reduction, rumble filter, peak and average loudness with a limiter that does not clip.
+- Text to speech with Windows voices (including the Turkish voice of Windows) and optionally Piper, with speakers, paragraphs, pauses, speed and pitch.
+- Separate audio files for several texts or for every paragraph, as ZIP.
+- Batch conversion with progress, cancel and error list.
+- WAV with 16 and 24 bit; MP3 and other formats with an installed FFmpeg.
+- English and Turkish, light and dark theme.

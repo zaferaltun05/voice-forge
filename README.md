@@ -1,46 +1,39 @@
 # VoiceForge
 
-<p align="center">
-  <img src="assets/logo.svg" alt="VoiceForge Logo" width="120" height="120" />
-</p>
+<p align="center"><img src="voiceforge/web/logo.svg" alt="VoiceForge logo" width="112" height="112" /></p>
 
-**VoiceForge** is a 100% offline audio DSP, waveform editing, batch conversion, and local TTS voiceover studio powered by Python (**NumPy** + stdlib `wave`) and an **Acoustic Mastering Console** web UI. Zero cloud APIs, zero per-character fees, and zero unauthorized voice cloning.
+An audio editor and voice-over studio on your own computer. It cuts and cleans recordings, reads scripts with several speakers and converts many files at once. No cloud service is involved. [Türkçe](README.tr.md)
 
-- **Turkish documentation:** [README.tr.md](README.tr.md)
-- **User Guide:** [docs/USER_GUIDE.md](docs/USER_GUIDE.md)
-- **Architecture:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- **Security Policy:** [SECURITY.md](SECURITY.md)
+![Audio editor](docs/screenshots/editor-dark-en.png)
 
 ## Features
 
-- **Waveform Visualization & Recording:** Interactive HTML5 Canvas peak waveform viewer, browser microphone recording to PCM WAV, trim/cut editing, and live audio playback.
-- **Spectral Noise Reduction & High-Pass Filter:** Real STFT spectral subtraction (Hann-windowed 50% overlap-add in NumPy) plus zero-phase 80 Hz high-pass rumble removal.
-- **Loudness Normalization:** Peak (`-1.0 dBFS`) and Podcast RMS (`-16.0 dBFS`) normalization with a `-0.5 dBFS` soft-clipping brickwall limiter.
-- **Free Offline Local TTS:** Synthesize scripts locally using installed Windows SAPI (`System.Speech`) voices (zero internet) plus honest detection for optional local Piper ONNX CLI.
-- **Batch Audio Converter:** Apply noise reduction, high-pass filtering, normalization, channel conversion (Mono/Stereo), resampling (`16–48 kHz`), and 16/24-bit PCM WAV export across multiple files into one ZIP archive.
-- **Hardened Local Server (`127.0.0.1`):** Strict `Host`, `Origin`, and `Content-Type: application/json` enforcement blocking DNS rebinding and cross-site requests.
-- **Bilingual & Dual Theme:** Complete **English** and **Turkish** UI (100% key parity test) and **Dark** / **Light** themes.
+- **Editor:** open or record, select on the waveform, trim, delete, append files, undo
+- **Better sound:** steady noise, rumble filter, peak or average loudness without clipping
+- **Voice-over:** Windows voices (also Turkish) and optionally Piper voices; own voice, speed and pitch for every speaker; paragraphs and pauses
+- **Many files:** one audio file per text or paragraph, conversion of many recordings, progress and cancel
+- **Formats:** WAV with 16 or 24 bit; with an installed FFmpeg also MP3 output and MP3, FLAC, OGG and M4A input
+- English and Turkish, light and dark theme
 
-## Screenshots
+![Voice-over](docs/screenshots/voice-dark-en.png)
 
-| Waveform & DSP Console (Dark · EN) | Waveform & DSP Console (Light · TR) |
-|---|---|
-| ![VoiceForge Dark EN](docs/screenshots/studio-dark-en.png) | ![VoiceForge Light TR](docs/screenshots/studio-light-tr.png) |
+## Start
 
-## Quick Start
+Python 3.11 or newer is needed.
+
+- **Windows:** open `start-voiceforge.cmd`. If NumPy is missing, it asks before downloading it.
+- **Others:** `pip install -r requirements.txt`, then `python -m voiceforge.server --open`
+
+## Development
 
 ```bash
-pip install -r requirements.txt
-python -m voiceforge.server
-```
-Open `http://127.0.0.1:47860` in your browser.
-
-### Run Tests & Build Package
-```bash
-python -m pytest -v
+pip install -r requirements.txt pytest
+python -m pytest
 python scripts/package.py
 ```
 
-## License
+## Documentation
 
-MIT — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[User guide](docs/USER_GUIDE.md) · [Architecture](docs/ARCHITECTURE.md) · [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Security](SECURITY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Changelog](CHANGELOG.md)
+
+Licence: [MIT](LICENSE). Piper voices have their own licences; some may not be used commercially.

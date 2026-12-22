@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "voiceforge"
 version = "1.0.0"
-description = "Offline audio processing, DSP noise reduction, loudness normalization, waveform editing, batch conversion, and local TTS voiceover studio."
+description = "Local audio editor and voice-over studio: waveform editing, noise reduction, loudness, text to speech and batch conversion."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
@@ -24,3 +24,9 @@ voiceforge = "voiceforge.server:main"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.setuptools]
+packages = ["voiceforge"]
+
+[tool.setuptools.package-data]
+voiceforge = ["web/*", "web/locales/*"]
