@@ -19,6 +19,8 @@ An audio editor and voice-over studio on your own computer. It cuts and cleans r
 
 ## Start
 
+**Download:** the portable ZIP and its `SHA256SUMS.txt` are on the [releases page](https://github.com/zaferaltun05/voice-forge/releases/latest).
+
 Python 3.11 or newer is needed.
 
 - **Windows:** open `start-voiceforge.cmd`. If NumPy is missing, it asks before downloading it.

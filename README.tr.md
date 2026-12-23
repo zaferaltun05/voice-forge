@@ -19,6 +19,8 @@ Kendi bilgisayarınızda çalışan ses düzenleyici ve seslendirme stüdyosu. K
 
 ## Başlatma
 
+**İndirme:** Taşınabilir ZIP ve `SHA256SUMS.txt` dosyası [sürümler sayfasında](https://github.com/zaferaltun05/voice-forge/releases/latest).
+
 Python 3.11 veya üstü gerekir.
 
 - **Windows:** `start-voiceforge.cmd` dosyasını açın. NumPy eksikse indirmeden önce sorar.
