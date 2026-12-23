@@ -14,4 +14,4 @@
 
 - A real microphone (the test uses the test microphone of the browser).
 - Piper on an NVIDIA GPU. If Piper finds no suitable GPU, it silently uses the processor.
-- Linux and macOS, Python versions other than 3.14, browsers other than Microsoft Edge, and the GitHub Actions workflow.
+- macOS, the interface on Linux, Python versions other than 3.12 and 3.14, and browsers other than Microsoft Edge. GitHub Actions runs the automatic tests on Windows and Ubuntu with Python 3.12.
