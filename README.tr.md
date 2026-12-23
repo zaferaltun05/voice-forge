@@ -34,6 +34,10 @@ python -m pytest
 python scripts/package.py
 ```
 
+## Nasıl geliştirildi?
+
+VoiceForge, insan yönlendirmesiyle yapay zekâ kodlama ajanları (Claude Code ve Antigravity) kullanılarak geliştirildi. İnceleme notları: [docs/REVIEW.md](docs/REVIEW.md).
+
 ## Belgeler
 
 [Kullanım kılavuzu](docs/USER_GUIDE.md) · [Mimari](docs/ARCHITECTURE.md) · [Bilinen sınırlar](docs/KNOWN_LIMITATIONS.md) · [Güvenlik](SECURITY.md) · [Üçüncü taraf lisansları](THIRD_PARTY_NOTICES.md) · [Değişiklikler](CHANGELOG.md)
