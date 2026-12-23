@@ -40,7 +40,7 @@ def main() -> None:
 
     data = ZIP_PATH.read_bytes()
     sha = hashlib.sha256(data).hexdigest()
-    (RELEASE_DIR / "SHA256SUMS.txt").write_text(f"{sha}  {ZIP_PATH.name}\n", encoding="utf-8")
+    (RELEASE_DIR / "SHA256SUMS.txt").write_text(f"{sha}  {ZIP_PATH.name}\n", encoding="utf-8", newline="\n")
     print(f"Created {ZIP_PATH.relative_to(ROOT)} ({len(data) / 1024:.1f} KB)")
     print(f"SHA-256: {sha}")
 
